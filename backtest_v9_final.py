@@ -6,7 +6,7 @@ import pandas as pd
 import streamlit as st
 
 st.set_page_config(page_title="V10.1-Swing 80%+ Win-Rate Engine", layout="wide")
-st.title("📈 V10.1-Swing: High-Probability 3-Day Mean-Reversion Engine")
+st.title("📈 V10.2-Swing: High-Probability 3-Day Mean-Reversion Engine")
 st.caption("Upgraded from V10 CSV Audit: Adds +0.60% Fee-Cleared Snapback Gate, 3-Day Time Stop, SMA(50) Momentum Floor & Reversal Close.")
 
 SSL_CTX = ssl.create_default_context()
