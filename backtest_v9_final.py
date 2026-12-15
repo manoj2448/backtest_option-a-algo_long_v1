@@ -5,9 +5,9 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="V10.1-Swing 80%+ Win-Rate Engine", layout="wide")
-st.title("📈 V10.2-Swing: High-Probability 3-Day Mean-Reversion Engine")
-st.caption("Upgraded from V10 CSV Audit: Adds +0.60% Fee-Cleared Snapback Gate, 3-Day Time Stop, SMA(50) Momentum Floor & Reversal Close.")
+st.set_page_config(page_title="V10.3-Swing High-Win-Rate Engine", layout="wide")
+st.title("📈 V10.3-Swing: Institutional RSI(2) Mean-Reversion Engine")
+st.caption("Fixes V10.2 signal starvation: Removes conflicting green-candle filter, expands to 58 NIFTY-500 leaders, and keeps Fee-Cleared SMA(5) + 4-Day Time Stop.")
 
 SSL_CTX = ssl.create_default_context()
 SSL_CTX.check_hostname = False
@@ -20,6 +20,7 @@ SECTOR_UNIVERSE = {
     "^CNXFIN": ["BAJFINANCE", "BAJAJFINSV", "SBILIFE", "HDFCLIFE", "CHOLAFIN", "SHRIRAMFIN", "MUTHOOTFIN", "SBICARD"],
     "^CNXAUTO": ["M&M", "MARUTI", "BAJAJ-AUTO", "EICHERMOT", "TVSMOTOR", "ASHOKLEY", "MOTHERSON", "BHARATFORG"],
     "^CNXINFRA": ["LT", "BHARTIARTL", "NTPC", "POWERGRID", "ADANIPORTS", "BEL", "HAL", "SIEMENS"],
+    "^CNXFMCG": ["ITC", "HINDUNILVR", "NESTLEIND", "BRITANNIA", "TATACONSUM", "VBL", "GODREJCP", "MARICO"],
 }
 
 
@@ -57,6 +58,7 @@ def add_daily_indicators(df: pd.DataFrame) -> pd.DataFrame:
     gain = delta.clip(lower=0).ewm(alpha=1 / 2, adjust=False).mean()
     loss = (-delta.clip(upper=0)).ewm(alpha=1 / 2, adjust=False).mean().replace(0, np.nan)
     df["RSI2"] = (100 - (100 / (1 + gain / loss))).fillna(50)
+    df["CUM_RSI2"] = df["RSI2"] + df["RSI2"].shift(1)
 
     prev_close = df["Close"].shift(1)
     tr = pd.concat([
@@ -69,20 +71,29 @@ def add_daily_indicators(df: pd.DataFrame) -> pd.DataFrame:
 
 
 with st.sidebar:
-    st.header("⚙️ V10.1-Swing Parameters")
+    st.header("⚙️ V10.3-Swing Parameters")
     capital = st.number_input("Total Swing Capital (₹)", value=100000, step=10000)
     max_slots = st.slider("Max Concurrent Positions", 2, 8, 5)
-    rsi2_thresh = st.slider("RSI(2) Oversold Entry Threshold", 2, 15, 6)
+    rsi2_thresh = st.slider("Single-Day RSI(2) Threshold", 5, 20, 12)
+    use_cum_rsi = st.checkbox("Also Allow 2-Day Cumulative RSI(2) < 25", value=True)
+    trend_floor = st.selectbox("Trend Floor Filter", ["Close > SMA(200) & SMA(50) > SMA(200)", "Close > SMA(50) & SMA(50) > SMA(200)"])
     min_snapback_pct = st.number_input("Min Gross Snapback % to Exit on SMA(5)", value=0.65, step=0.05)
     atr_sl_mult = st.slider("Catastrophe SL (x ATR14)", 1.5, 4.0, 2.5, step=0.25)
-    max_hold_days = st.slider("Max Hold Trading Days (Time Stop)", 2, 7, 3)
+    max_hold_days = st.slider("Max Hold Trading Days (Time Stop)", 3, 7, 4)
     delivery_fee_pct = st.number_input("Delivery STT + Charges (% per leg)", value=0.22, step=0.02)
-    top_sectors_only = st.checkbox("Focus on High-Edge Sectors (Metal, PSU Bank, Pharma, Fin)", value=True)
-    require_green_reversal = st.checkbox("Require Green Reversal Candle (Close > Open)", value=True)
-    run_btn = st.button("🚀 Run V10.1 2-Year Backtest", type="primary", use_container_width=True)
+    selected_sectors = st.multiselect(
+        "Active NSE Sectors",
+        options=list(SECTOR_UNIVERSE.keys()),
+        default=["^CNXMETAL", "^CNXPSUBANK", "^CNXPHARMA", "^CNXFIN", "^CNXAUTO", "^CNXINFRA"],
+    )
+    run_btn = st.button("🚀 Run V10.3 2-Year Backtest", type="primary", use_container_width=True)
 
 
 def run_swing_backtest():
+    if not selected_sectors:
+        st.warning("Select at least one sector.")
+        return
+
     nifty = fetch_daily_history("^NSEI", "2y")
     if nifty.empty:
         st.error("Failed to fetch NIFTY 50 data.")
@@ -90,14 +101,8 @@ def run_swing_backtest():
     nifty["NIFTY_SMA200"] = nifty["Close"].rolling(200).mean()
     nifty_bull_map = dict(zip(nifty["Date"], nifty["Close"] > nifty["NIFTY_SMA200"]))
 
-    active_sectors = (
-        ["^CNXMETAL", "^CNXPSUBANK", "^CNXPHARMA", "^CNXFIN"]
-        if top_sectors_only
-        else list(SECTOR_UNIVERSE.keys())
-    )
-
     sector_bull_maps = {}
-    for sec in active_sectors:
+    for sec in selected_sectors:
         sdf = fetch_daily_history(sec, "2y")
         if not sdf.empty:
             sdf["SEC_SMA50"] = sdf["Close"].rolling(50).mean()
@@ -105,7 +110,7 @@ def run_swing_backtest():
 
     candidates = []
     stock_frames = {}
-    for sec in active_sectors:
+    for sec in selected_sectors:
         sec_map = sector_bull_maps.get(sec, {})
         for sym in SECTOR_UNIVERSE[sec]:
             df = fetch_daily_history(f"{sym}.NS", "2y")
@@ -119,13 +124,16 @@ def run_swing_backtest():
                 dt = row["Date"]
                 if not nifty_bull_map.get(dt, False) or not sec_map.get(dt, False):
                     continue
-                green_ok = (row["Close"] > row["Open"]) if require_green_reversal else True
-                if (
-                    row["Close"] > row["SMA50"]
-                    and row["SMA50"] > row["SMA200"]
-                    and row["RSI2"] < rsi2_thresh
-                    and green_ok
-                ):
+
+                trend_ok = (
+                    (row["Close"] > row["SMA50"] and row["SMA50"] > row["SMA200"])
+                    if "SMA(50)" in trend_floor.split("&")[0]
+                    else (row["Close"] > row["SMA200"] and row["SMA50"] > row["SMA200"])
+                )
+                oversold_ok = (row["RSI2"] <= rsi2_thresh) or (use_cum_rsi and row["CUM_RSI2"] < 25)
+                near_value_ok = row["Close"] <= row["EMA20"] * 1.015
+
+                if trend_ok and oversold_ok and near_value_ok:
                     candidates.append({
                         "SignalDate": dt,
                         "EntryIdx": i + 1,
@@ -135,7 +143,7 @@ def run_swing_backtest():
                     })
 
     if not candidates:
-        st.warning("No swing signals triggered with current filters. Try relaxing RSI(2) or unchecking Green Reversal.")
+        st.warning("No swing signals triggered.")
         return
 
     cand_df = pd.DataFrame(candidates).sort_values(["SignalDate", "RSI2"]).reset_index(drop=True)
@@ -191,27 +199,3 @@ def run_swing_backtest():
             "Qty": qty,
             "Entry": round(entry_price, 2),
             "Exit": round(exit_price, 2),
-            "Reason": reason,
-            "Net P&L (₹)": net,
-            "Return %": round(((exit_price - entry_price) / entry_price) * 100, 2),
-        })
-
-    res = pd.DataFrame(trades).sort_values("Exit Date").reset_index(drop=True)
-    wins = res[res["Net P&L (₹)"] > 0]
-    losses = res[res["Net P&L (₹)"] <= 0]
-    wr = (len(wins) / len(res)) * 100
-    pf = wins["Net P&L (₹)"].sum() / abs(losses["Net P&L (₹)"].sum()) if len(losses) > 0 else np.inf
-
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Net P&L (After STT/Fees)", f"₹{res['Net P&L (₹)'].sum():,.2f}")
-    c2.metric("Win Rate", f"{wr:.1f}%")
-    c3.metric("Total Swing Trades", len(res))
-    c4.metric("Profit Factor", f"{pf:.2f}")
-
-    res["Equity Curve (₹)"] = capital + res["Net P&L (₹)"].cumsum()
-    st.line_chart(res.set_index("Exit Date")["Equity Curve (₹)"])
-    st.dataframe(res, use_container_width=True)
-
-
-if run_btn:
-    run_swing_backtest()
