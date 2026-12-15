@@ -199,3 +199,27 @@ def run_swing_backtest():
             "Qty": qty,
             "Entry": round(entry_price, 2),
             "Exit": round(exit_price, 2),
+            "Reason": reason,
+            "Net P&L (₹)": net,
+            "Return %": round(((exit_price - entry_price) / entry_price) * 100, 2),
+        })
+
+    res = pd.DataFrame(trades).sort_values("Exit Date").reset_index(drop=True)
+    wins = res[res["Net P&L (₹)"] > 0]
+    losses = res[res["Net P&L (₹)"] <= 0]
+    wr = (len(wins) / len(res)) * 100
+    pf = wins["Net P&L (₹)"].sum() / abs(losses["Net P&L (₹)"].sum()) if len(losses) > 0 else np.inf
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Net P&L (After STT/Fees)", f"₹{res['Net P&L (₹)'].sum():,.2f}")
+    c2.metric("Win Rate", f"{wr:.1f}%")
+    c3.metric("Total Swing Trades", len(res))
+    c4.metric("Profit Factor", f"{pf:.2f}")
+
+    res["Equity Curve (₹)"] = capital + res["Net P&L (₹)"].cumsum()
+    st.line_chart(res.set_index("Exit Date")["Equity Curve (₹)"])
+    st.dataframe(res, use_container_width=True)
+
+
+if run_btn:
+    run_swing_backtest()
