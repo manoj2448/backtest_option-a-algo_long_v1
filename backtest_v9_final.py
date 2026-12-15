@@ -5,23 +5,20 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="V10.6-Ultra 90%+ Win-Rate & High-ROI Engine", layout="wide")
-st.title("📈 V10.6-Ultra: Institutional 90%+ Win-Rate Mean-Reversion Engine")
-st.caption("Upgraded from V10.5 CSV Audit: Purges lagging Energy/Infra sectors, adds +1.25% Fee-Breakeven Shield, 0.50x ATR deep-dip entry & 2.50% GTT sweet-spot target.")
+st.set_page_config(page_title="V11-Swing: 3-Month 60% ROI Target Engine", layout="wide")
+st.title("🚀 V11-Swing: 3-Month 60% ROI High-Velocity Mean-Reversion Engine")
+st.caption("Calibrated for +60% ROI in 90 Days using V10.4's Limit-Dip + 2.50% GTT edge, dynamic equity compounding, MTF margin scaling & MTF daily interest accounting.")
 
 SSL_CTX = ssl.create_default_context()
 SSL_CTX.check_hostname = False
 SSL_CTX.verify_mode = ssl.CERT_NONE
 
-# Curated High-Snapback NSE Sector Leaders (Excludes toxic Energy & Infra laggards by default)
 SECTOR_UNIVERSE = {
     "^CNXMETAL": ["TATASTEEL", "HINDALCO", "JSWSTEEL", "VEDL", "JINDALSTEL", "NMDC", "NATIONALUM", "HINDCOPPER", "SAIL", "JSL"],
     "^CNXPSUBANK": ["SBIN", "BANKBARODA", "PNB", "CANBK", "UNIONBANK", "INDIANB", "BANKINDIA", "MAHABANK"],
     "^CNXPHARMA": ["SUNPHARMA", "CIPLA", "DRREDDY", "DIVISLAB", "LUPIN", "TORNTPHARM", "ALKEM", "MAXHEALTH", "AUROPHARMA", "BIOCON"],
     "^CNXFIN": ["BAJFINANCE", "BAJAJFINSV", "SBILIFE", "HDFCLIFE", "CHOLAFIN", "SHRIRAMFIN", "MUTHOOTFIN", "SBICARD", "RECLTD", "PFC"],
     "^CNXAUTO": ["M&M", "MARUTI", "BAJAJ-AUTO", "EICHERMOT", "TVSMOTOR", "ASHOKLEY", "MOTHERSON", "BHARATFORG", "SONACOMS", "EXIDEIND"],
-    "^CNXINFRA": ["LT", "BHARTIARTL", "NTPC", "POWERGRID", "ADANIPORTS", "BEL", "HAL", "SIEMENS"],
-    "^CNXENERGY": ["RELIANCE", "ONGC", "COALINDIA", "TATAPOWER", "BPCL", "IOC", "GAIL", "ADANIPOWER"],
 }
 
 
@@ -72,29 +69,33 @@ def add_daily_indicators(df: pd.DataFrame) -> pd.DataFrame:
 
 
 with st.sidebar:
-    st.header("⚙️ V10.6-Ultra Parameters")
-    capital = st.number_input("Total Swing Capital (₹)", value=100000, step=10000)
-    leverage_mult = st.slider("Swing Margin / MTF Multiplier (1.0x = Cash)", 1.0, 3.0, 1.0, step=0.5)
-    max_slots = st.slider("Max Concurrent Positions (2 = ₹50k/slot)", 1, 4, 2)
-    rsi2_thresh = st.slider("Single-Day RSI(2) Threshold", 5, 18, 10)
-    use_cum_rsi = st.checkbox("Allow 2-Day Cumulative RSI(2) < 22", value=True)
-    require_ema20_gt_sma50 = st.checkbox("Require Strong Trend Velocity (EMA20 > SMA50)", value=True)
-    limit_dip_atr = st.slider("Deep-Dip Limit Discount (x ATR14)", 0.20, 0.75, 0.45, step=0.05)
+    st.header("⚙️ V11 60%-ROI Target Controls")
+    capital = st.number_input("Starting Capital (₹)", value=100000, step=10000)
+    mtf_leverage = st.slider("NSE MTF Margin Multiplier", 1.0, 4.0, 2.5, step=0.5)
+    mtf_daily_interest_pct = st.number_input("MTF Interest (% per day on borrowed amt)", value=0.04, step=0.005, format="%.3f")
+    compound_profits = st.checkbox("Reinvest / Compound Profits Into Next Trades", value=True)
+    max_slots = st.slider("Max Concurrent Positions", 2, 4, 3)
+
+    st.subheader("🎯 Entry & High-WR Exit Calibration")
+    rsi2_thresh = st.slider("Single-Day RSI(2) Threshold", 6, 16, 11)
+    use_cum_rsi = st.checkbox("Allow 2-Day Cumulative RSI(2) < 24", value=True)
+    limit_dip_atr = st.slider("Buy Limit Dip Discount (x ATR14)", 0.25, 0.65, 0.40, step=0.05)
     gtt_target_pct = st.number_input("Resting GTT Profit Target (%)", value=2.50, step=0.25)
-    be_trigger_pct = st.number_input("Profit-Lock Trigger % (+1.25% -> Fee BE)", value=1.25, step=0.15)
-    min_snapback_pct = st.number_input("Min Gross % for SMA(5) Close Exit", value=1.10, step=0.10)
-    atr_sl_mult = st.slider("Catastrophe SL (x ATR14)", 2.0, 4.0, 3.0, step=0.25)
-    max_hold_days = st.slider("Max Hold Trading Days (Time Stop)", 3, 8, 5)
+    be_trigger_pct = st.number_input("Fee-BE Shield Trigger (%)", value=1.25, step=0.15)
+    min_snapback_pct = st.number_input("Min Gross % for SMA(5) Close Exit", value=1.25, step=0.15)
+    atr_sl_mult = st.slider("Catastrophe SL (x ATR14)", 2.0, 3.5, 2.75, step=0.25)
+    max_hold_days = st.slider("Max Hold Trading Days (Time Stop)", 3, 7, 5)
     delivery_fee_pct = st.number_input("Delivery STT + Charges (% per leg)", value=0.22, step=0.02)
+
     selected_sectors = st.multiselect(
-        "Active High-Edge NSE Sectors",
+        "Active High-Edge Sectors",
         options=list(SECTOR_UNIVERSE.keys()),
         default=["^CNXMETAL", "^CNXPSUBANK", "^CNXPHARMA", "^CNXFIN", "^CNXAUTO"],
     )
-    run_btn = st.button("🚀 Run V10.6-Ultra Backtest", type="primary", use_container_width=True)
+    run_btn = st.button("🚀 Run V11 3-Month 60% ROI Simulation", type="primary", use_container_width=True)
 
 
-def run_swing_backtest():
+def run_v11_backtest():
     if not selected_sectors:
         st.warning("Select at least one sector.")
         return
@@ -130,9 +131,8 @@ def run_swing_backtest():
                 if not nifty_bull_map.get(dt, False) or not sec_map.get(dt, False):
                     continue
 
-                velocity_ok = (row["EMA20"] > row["SMA50"]) if require_ema20_gt_sma50 else True
-                trend_ok = (row["Close"] > row["SMA200"]) and (row["SMA50"] > row["SMA200"]) and velocity_ok
-                oversold_ok = (row["RSI2"] <= rsi2_thresh) or (use_cum_rsi and row["CUM_RSI2"] < 22)
+                trend_ok = row["Close"] > row["SMA200"] and row["SMA50"] > row["SMA200"]
+                oversold_ok = (row["RSI2"] <= rsi2_thresh) or (use_cum_rsi and row["CUM_RSI2"] < 24)
                 near_value_ok = row["Close"] <= row["EMA20"] * 1.015
 
                 if trend_ok and oversold_ok and near_value_ok:
@@ -145,17 +145,13 @@ def run_swing_backtest():
                     })
 
     if not candidates:
-        st.warning("No swing signals triggered. Try unchecking EMA20 > SMA50 or lowering Deep-Dip Discount to 0.35.")
+        st.warning("No swing signals triggered.")
         return
 
     cand_df = pd.DataFrame(candidates).sort_values(["SignalDate", "RSI2"]).reset_index(drop=True)
-    effective_buying_power = capital * leverage_mult
-    slot_alloc = effective_buying_power / max_slots
-    open_until = {}
+    open_positions = []  # list of dicts with exit_dt and realized_pnl
     trades = []
-
-    # Round-trip fee cushion so Profit-Lock exits always finish net green (> ₹0)
-    fee_be_mult = 1.0 + (delivery_fee_pct * 2.2 / 100.0)
+    fee_be_mult = 1.0 + (delivery_fee_pct * 2.3 / 100.0)
 
     for _, sig in cand_df.iterrows():
         sym = sig["Symbol"]
@@ -165,8 +161,8 @@ def run_swing_backtest():
         entry_row = df.iloc[entry_idx]
         entry_dt = entry_row["Date"]
 
-        active_count = sum(1 for end_dt in open_until.values() if end_dt >= entry_dt)
-        if active_count >= max_slots or open_until.get(sym, pd.Timestamp.min.date()) >= entry_dt:
+        active_now = [p for p in open_positions if p["exit_dt"] >= entry_dt]
+        if len(active_now) >= max_slots or any(p["symbol"] == sym for p in active_now):
             continue
 
         atr = float(prev_bar["ATR14"])
@@ -184,40 +180,43 @@ def run_swing_backtest():
         else:
             continue
 
+        # Dynamic equity compounding based on trades already closed before entry_dt
+        realized_so_far = sum(p["net_pnl"] for p in open_positions if p["exit_dt"] < entry_dt) if compound_profits else 0.0
+        current_equity = max(capital + realized_so_far, capital * 0.5)
+        slot_buying_power = (current_equity * mtf_leverage) / max_slots
+
         sl_price = round(entry_price - atr_sl_mult * atr, 2)
         target_price = round(entry_price * (1.0 + gtt_target_pct / 100.0), 2)
         be_trigger_price = round(entry_price * (1.0 + be_trigger_pct / 100.0), 2)
         be_locked = False
 
-        qty = int(slot_alloc // entry_price)
+        qty = int(slot_buying_power // entry_price)
         if qty < 1:
             continue
 
         exit_price, exit_dt, reason = None, None, None
+        hold_bars = 1
         for j in range(entry_idx, min(entry_idx + max_hold_days, len(df))):
             bar = df.iloc[j]
+            hold_bars = (j - entry_idx) + 1
             bar_low = float(bar["Low"])
             bar_high = float(bar["High"])
             bar_close = float(bar["Close"])
 
-            # 1. Check stop-loss (initial catastrophe SL or Fee-Breakeven SL)
             if bar_low <= sl_price:
                 exit_price = sl_price
                 exit_dt = bar["Date"]
                 reason = "Fee-BE Shield Exit" if be_locked else "Catastrophe SL"
                 break
 
-            # 2. Check GTT profit target on subsequent days
             if j > entry_idx and bar_high >= target_price:
                 exit_price, exit_dt, reason = target_price, bar["Date"], f"GTT +{gtt_target_pct:.2f}% Target"
                 break
 
-            # 3. Activate Fee-Breakeven Shield once intraday high reaches +1.25%
             if not be_locked and bar_high >= be_trigger_price:
                 sl_price = round(entry_price * fee_be_mult, 2)
                 be_locked = True
 
-            # 4. Check Fee-Cleared SMA(5) snapback close
             gross_ret_pct = ((bar_close - entry_price) / entry_price) * 100.0
             if j > entry_idx and bar_close > float(bar["SMA5"]) and gross_ret_pct >= min_snapback_pct:
                 exit_price, exit_dt, reason = bar_close, bar["Date"], "Fee-Cleared SMA(5) Exit"
@@ -227,41 +226,57 @@ def run_swing_backtest():
             last_bar = df.iloc[min(entry_idx + max_hold_days - 1, len(df) - 1)]
             exit_price, exit_dt, reason = float(last_bar["Close"]), last_bar["Date"], f"Day-{max_hold_days} Time Exit"
 
-        open_until[sym] = exit_dt
+        deployed_val = entry_price * qty
+        own_cash_used = deployed_val / mtf_leverage
+        borrowed_amt = max(deployed_val - own_cash_used, 0.0)
+        cal_days = max((exit_dt - entry_dt).days, 1)
+
         gross = (exit_price - entry_price) * qty
-        fees = (entry_price + exit_price) * qty * (delivery_fee_pct / 100.0)
-        net = round(gross - fees, 2)
+        stt_fees = (entry_price + exit_price) * qty * (delivery_fee_pct / 100.0)
+        mtf_interest = borrowed_amt * (mtf_daily_interest_pct / 100.0) * cal_days
+        net = round(gross - stt_fees - mtf_interest, 2)
+
+        open_positions.append({"symbol": sym, "exit_dt": exit_dt, "net_pnl": net})
         trades.append({
             "Entry Date": entry_dt,
             "Exit Date": exit_dt,
             "Symbol": sym,
             "Sector": sig["Sector"],
             "Qty": qty,
-            "Deployed (₹)": round(entry_price * qty, 2),
+            "Exposure (₹)": round(deployed_val, 2),
             "Entry": round(entry_price, 2),
             "Exit": round(exit_price, 2),
             "Reason": reason,
+            "MTF Int (₹)": round(mtf_interest, 2),
             "Net P&L (₹)": net,
-            "Return %": round(((exit_price - entry_price) / entry_price) * 100, 2),
+            "Price Move %": round(((exit_price - entry_price) / entry_price) * 100, 2),
         })
 
     res = pd.DataFrame(trades).sort_values("Exit Date").reset_index(drop=True)
+    res["Equity Curve (₹)"] = capital + res["Net P&L (₹)"].cumsum()
+
     wins = res[res["Net P&L (₹)"] > 0]
     losses = res[res["Net P&L (₹)"] <= 0]
     wr = (len(wins) / len(res)) * 100
     pf = wins["Net P&L (₹)"].sum() / abs(losses["Net P&L (₹)"].sum()) if len(losses) > 0 else np.inf
-    roi_pct = (res["Net P&L (₹)"].sum() / capital) * 100
+    total_net = res["Net P&L (₹)"].sum()
+    total_roi = (total_net / capital) * 100
 
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Net P&L (After STT/Fees)", f"₹{res['Net P&L (₹)'].sum():,.2f}", delta=f"{roi_pct:.1f}% ROI on ₹{capital:,}")
-    c2.metric("Win Rate", f"{wr:.1f}%")
-    c3.metric("Total Swing Trades", len(res))
-    c4.metric("Profit Factor", f"{pf:.2f}")
+    # Calculate 3-Month (90-Day) Equivalent Pace
+    span_days = max((pd.to_datetime(res["Exit Date"]).max() - pd.to_datetime(res["Entry Date"]).min()).days, 1)
+    est_3m_pnl = total_net * (90.0 / span_days)
+    est_3m_roi = (est_3m_pnl / capital) * 100
 
-    res["Equity Curve (₹)"] = capital + res["Net P&L (₹)"].cumsum()
+    c1, c2, c3, c4, c5 = st.columns(5)
+    c1.metric("Total Net P&L", f"₹{total_net:,.2f}", delta=f"{total_roi:.1f}% Total ROI")
+    c2.metric("3-Month Pace (90d)", f"₹{est_3m_pnl:,.2f}", delta=f"{est_3m_roi:.1f}% / 3 Mos (Target: 60%)")
+    c3.metric("Win Rate", f"{wr:.1f}%")
+    c4.metric("Total Trades", len(res))
+    c5.metric("Profit Factor", f"{pf:.2f}")
+
     st.line_chart(res.set_index("Exit Date")["Equity Curve (₹)"])
     st.dataframe(res, use_container_width=True)
 
 
 if run_btn:
-    run_swing_backtest()
+    run_v11_backtest()
